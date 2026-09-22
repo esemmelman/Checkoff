@@ -251,6 +251,15 @@ export default function App() {
                 dragId === item.checkoff_id ? 'dragging' : '',
                 drop?.id === item.checkoff_id ? (drop.after ? 'drop-after' : 'drop-before') : '',
               ].join(' ')}>
+                <input className="check" type="checkbox" checked={item.checkoff_check_yn} onChange={() => update(item.checkoff_id, { checkoff_check_yn: !item.checkoff_check_yn })} aria-label={`Mark ${item.checkoff_name} ${item.checkoff_check_yn ? 'unchecked' : 'checked'}`} />
+                <div className="item-main">
+                  {editingId === item.checkoff_id ? (
+                    <form className="edit-form" onSubmit={(e) => { e.preventDefault(); saveName(item.checkoff_id) }}>
+                      <input autoFocus value={editingName} maxLength={200} onChange={(e) => setEditingName(e.target.value)} onBlur={() => saveName(item.checkoff_id)} />
+                    </form>
+                  ) : <button className="item-name" onClick={() => setNotesItem(item)}>{item.checkoff_name}</button>}
+                  {item.checkoff_rich_text_html && <span className="notes-dot" title="Has notes">Notes</span>}
+                </div>
                 <button className="drag-handle" disabled={moving}
                   aria-label={`Reorder ${item.checkoff_name}`}
                   title="Drag to reorder, or use Up and Down arrow keys"
@@ -285,15 +294,6 @@ export default function App() {
                   onPointerCancel={() => { setDragId(null); setDrop(null) }}
                   onLostPointerCapture={() => { setDragId(null); setDrop(null) }}
                 >⠿</button>
-                <input className="check" type="checkbox" checked={item.checkoff_check_yn} onChange={() => update(item.checkoff_id, { checkoff_check_yn: !item.checkoff_check_yn })} aria-label={`Mark ${item.checkoff_name} ${item.checkoff_check_yn ? 'unchecked' : 'checked'}`} />
-                <div className="item-main">
-                  {editingId === item.checkoff_id ? (
-                    <form className="edit-form" onSubmit={(e) => { e.preventDefault(); saveName(item.checkoff_id) }}>
-                      <input autoFocus value={editingName} maxLength={200} onChange={(e) => setEditingName(e.target.value)} onBlur={() => saveName(item.checkoff_id)} />
-                    </form>
-                  ) : <button className="item-name" onClick={() => setNotesItem(item)}>{item.checkoff_name}</button>}
-                  {item.checkoff_rich_text_html && <span className="notes-dot" title="Has notes">Notes</span>}
-                </div>
                 <div className="item-actions">
                   <button onClick={() => setNotesItem(item)} title="Open rich-text notes" aria-label={`Notes for ${item.checkoff_name}`}>▤</button>
                   <button onClick={() => { setEditingId(item.checkoff_id); setEditingName(item.checkoff_name) }} title="Edit name" aria-label={`Edit ${item.checkoff_name}`}>✎</button>
