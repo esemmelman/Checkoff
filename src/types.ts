@@ -1,5 +1,6 @@
 export type CheckoffItem = {
   checkoff_id: string
+  checkoff_position: number
   checkoff_user_id: string | null
   checkoff_name: string
   checkoff_check_yn: boolean

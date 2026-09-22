@@ -2,6 +2,8 @@
 
 A password-free, realtime-synced checklist backed by Supabase. Everyone opening the app shares the same list and can add, rename, check, filter, annotate, and delete items from any device.
 
+New items appear at the top. Drag the dotted handle to reorder with a mouse or touch, or focus the handle and use the Up/Down arrow keys. Ordering syncs across devices and is shared by all filters. The footer displays the version from `package.json`.
+
 ## Local development
 
 ```bash

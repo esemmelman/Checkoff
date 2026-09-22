@@ -2,6 +2,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 're
 import { RichTextModal } from './components/RichTextModal'
 import { CHECKOFF_TABLE, supabase } from './supabase'
 import type { CheckoffItem, Filter } from './types'
+import { version } from '../package.json'
 
 type SpeechRecognitionEvent = {
   resultIndex: number
@@ -40,6 +41,11 @@ export default function App() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [listening, setListening] = useState(false)
+  const [dragId, setDragId] = useState<string | null>(null)
+  const [drop, setDrop] = useState<{ id: string; after: boolean } | null>(null)
+  const [moving, setMoving] = useState(false)
+  const [moveStatus, setMoveStatus] = useState('')
+  const loadSequence = useRef(0)
   const speechRecognition = useRef<SpeechRecognitionInstance | null>(null)
   const voiceSilenceTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const voiceStartedAt = useRef(0)
@@ -51,13 +57,12 @@ export default function App() {
   }, [])
 
   const loadItems = useCallback(async () => {
-    const { data, error: loadError } = await supabase.from(CHECKOFF_TABLE).select('*').order('checkoff_created_at', { ascending: false })
+    const sequence = ++loadSequence.current
+    const { data, error: loadError } = await supabase.from(CHECKOFF_TABLE).select('*').order('checkoff_position').order('checkoff_id')
+    if (sequence !== loadSequence.current) return
     if (loadError) setError(loadError.message)
     else {
-      const alphabetical = ((data ?? []) as CheckoffItem[]).sort((a, b) =>
-        a.checkoff_name.localeCompare(b.checkoff_name, undefined, { sensitivity: 'base' }),
-      )
-      setItems(alphabetical)
+      setItems((data ?? []) as CheckoffItem[])
       setError('')
     }
     setLoading(false)
@@ -78,6 +83,25 @@ export default function App() {
   }), [items])
 
   const shown = items.filter((item) => filter === 'all' || item.checkoff_check_yn === (filter === 'checked'))
+
+  async function moveItem(id: string, targetId: string, after: boolean) {
+    if (moving || id === targetId) return
+    const item = items.find((row) => row.checkoff_id === id)
+    if (!item || !items.some((row) => row.checkoff_id === targetId)) return
+    setMoving(true)
+    ++loadSequence.current
+    const reordered = items.filter((row) => row.checkoff_id !== id)
+    const index = reordered.findIndex((row) => row.checkoff_id === targetId)
+    reordered.splice(index + (after ? 1 : 0), 0, item)
+    setItems(reordered)
+    const { error: moveError } = await supabase.rpc('checkoff_move_item_v1', {
+      item_id: id, target_id: targetId, place_after: after,
+    })
+    await loadItems()
+    if (moveError) setError(moveError.message)
+    else setMoveStatus(`${item.checkoff_name} moved.`)
+    setMoving(false)
+  }
 
   async function addItem(event: FormEvent) {
     event.preventDefault()
@@ -221,8 +245,46 @@ export default function App() {
           <div className="empty"><span>✓</span><h3>{filter === 'checked' ? 'Nothing checked yet' : 'You’re all caught up'}</h3><p>{filter === 'checked' ? 'Completed items will appear here.' : 'Add an item above when something comes to mind.'}</p></div>
         ) : (
           <ul className="items">
-            {shown.map((item) => (
-              <li key={item.checkoff_id} className={item.checkoff_check_yn ? 'done' : ''}>
+            {shown.map((item, index) => (
+              <li key={item.checkoff_id} data-item-id={item.checkoff_id} className={[
+                item.checkoff_check_yn ? 'done' : '',
+                dragId === item.checkoff_id ? 'dragging' : '',
+                drop?.id === item.checkoff_id ? (drop.after ? 'drop-after' : 'drop-before') : '',
+              ].join(' ')}>
+                <button className="drag-handle" disabled={moving}
+                  aria-label={`Reorder ${item.checkoff_name}`}
+                  title="Drag to reorder, or use Up and Down arrow keys"
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') { setDragId(null); setDrop(null); return }
+                    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+                    event.preventDefault()
+                    const after = event.key === 'ArrowDown'
+                    const target = shown[index + (after ? 1 : -1)]
+                    if (target) void moveItem(item.checkoff_id, target.checkoff_id, after)
+                  }}
+                  onPointerDown={(event) => {
+                    if (event.button !== 0) return
+                    event.currentTarget.setPointerCapture(event.pointerId)
+                    setDragId(item.checkoff_id)
+                    setDrop(null)
+                  }}
+                  onPointerMove={(event) => {
+                    if (dragId !== item.checkoff_id) return
+                    if (event.clientY < 60) window.scrollBy(0, -16)
+                    else if (event.clientY > window.innerHeight - 60) window.scrollBy(0, 16)
+                    const row = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-item-id]')
+                    if (!row || row.dataset.itemId === item.checkoff_id) { setDrop(null); return }
+                    const bounds = row.getBoundingClientRect()
+                    setDrop({ id: row.dataset.itemId!, after: event.clientY > bounds.top + bounds.height / 2 })
+                  }}
+                  onPointerUp={() => {
+                    if (dragId === item.checkoff_id && drop) void moveItem(item.checkoff_id, drop.id, drop.after)
+                    setDragId(null)
+                    setDrop(null)
+                  }}
+                  onPointerCancel={() => { setDragId(null); setDrop(null) }}
+                  onLostPointerCapture={() => { setDragId(null); setDrop(null) }}
+                >⠿</button>
                 <input className="check" type="checkbox" checked={item.checkoff_check_yn} onChange={() => update(item.checkoff_id, { checkoff_check_yn: !item.checkoff_check_yn })} aria-label={`Mark ${item.checkoff_name} ${item.checkoff_check_yn ? 'unchecked' : 'checked'}`} />
                 <div className="item-main">
                   {editingId === item.checkoff_id ? (
@@ -242,7 +304,8 @@ export default function App() {
           </ul>
         )}
       </section>
-      <footer><span className="sync-dot" /> Changes sync automatically across your devices <span className="version">v1.2.3</span></footer>
+      <span className="sr-only" role="status">{moveStatus}</span>
+      <footer><span className="sync-dot" /> Changes sync automatically across your devices <span className="version">v{version}</span></footer>
       {notesItem && <RichTextModal item={notesItem} onClose={() => setNotesItem(null)} onSave={async (html) => { await update(notesItem.checkoff_id, { checkoff_rich_text_html: html }); setNotesItem(null) }} />}
     </main>
   )
