@@ -190,12 +190,14 @@ export default function App() {
     }
   }
 
-  async function update(id: string, changes: Partial<CheckoffItem>) {
+  const update = useCallback(async (id: string, changes: Partial<CheckoffItem>) => {
     setItems((current) => current.map((item) => item.checkoff_id === id ? { ...item, ...changes } : item))
     const { error: updateError } = await supabase.from(CHECKOFF_TABLE).update(changes).eq('checkoff_id', id)
     if (updateError) { setError(updateError.message); await loadItems() }
     return updateError?.message
-  }
+  }, [loadItems])
+
+  const closeProperties = useCallback(() => setPropertiesItem(null), [])
 
   async function remove(item: CheckoffItem) {
     if (!window.confirm(`Delete “${item.checkoff_name}”?`)) return
@@ -293,11 +295,7 @@ export default function App() {
       </section>
       <span className="sr-only" role="status">{moveStatus}</span>
       <footer><span className="sync-dot" /> Changes sync automatically across your devices <span className="version">v{version}</span></footer>
-      {propertiesItem && <RichTextModal item={propertiesItem} onClose={() => setPropertiesItem(null)} onSave={async (changes) => {
-        const saveError = await update(propertiesItem.checkoff_id, changes)
-        if (!saveError) setPropertiesItem(null)
-        return saveError
-      }} />}
+      {propertiesItem && <RichTextModal item={propertiesItem} onClose={closeProperties} onSave={update} />}
     </main>
   )
 }
