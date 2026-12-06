@@ -2,7 +2,8 @@ import DOMPurify from 'dompurify'
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import type { CheckoffItem } from '../types'
 
-type Props = { item: CheckoffItem; onClose: () => void; onSave: (html: string) => Promise<void> }
+type ItemChanges = Partial<Pick<CheckoffItem, 'checkoff_name' | 'checkoff_rich_text_html'>>
+type Props = { item: CheckoffItem; onClose: () => void; onSave: (changes: ItemChanges) => Promise<string | undefined> }
 
 const URL_PATTERN = /\b(?:https?:\/\/|www\.)[^\s<>]+/gi
 const TRAILING_PUNCTUATION = /[.,!?;:)}\]]+$/
@@ -52,10 +53,16 @@ function linkify(html: string) {
 
 export function RichTextModal({ item, onClose, onSave }: Props) {
   const editor = useRef<HTMLDivElement>(null)
+  const initialHtml = useRef('')
+  const [name, setName] = useState(item.checkoff_name)
   const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
 
   useEffect(() => {
-    if (editor.current) editor.current.innerHTML = linkify(item.checkoff_rich_text_html)
+    if (editor.current) {
+      editor.current.innerHTML = linkify(item.checkoff_rich_text_html)
+      initialHtml.current = editor.current.innerHTML
+    }
   }, [item])
 
   function format(command: string, value?: string) {
@@ -64,11 +71,25 @@ export function RichTextModal({ item, onClose, onSave }: Props) {
   }
 
   async function save() {
+    const cleanName = name.trim()
+    if (saving || !cleanName) return
+
+    const changes: ItemChanges = {}
+    const html = editor.current?.innerHTML ?? ''
+    if (cleanName !== item.checkoff_name) changes.checkoff_name = cleanName
+    if (html !== initialHtml.current) changes.checkoff_rich_text_html = linkify(html)
+    if (Object.keys(changes).length === 0) {
+      onClose()
+      return
+    }
+
     setSaving(true)
-    const html = linkify(editor.current?.innerHTML ?? '')
-    if (editor.current) editor.current.innerHTML = html
-    await onSave(html)
-    setSaving(false)
+    setError('')
+    const saveError = await onSave(changes)
+    if (saveError) {
+      setError(saveError)
+      setSaving(false)
+    }
   }
 
   function linkifyEditor() {
@@ -84,23 +105,27 @@ export function RichTextModal({ item, onClose, onSave }: Props) {
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <section className="modal" role="dialog" aria-modal="true" aria-labelledby="notes-title">
+    <div className="modal-backdrop" onMouseDown={(e) => !saving && e.target === e.currentTarget && onClose()}>
+      <form className="modal" role="dialog" aria-modal="true" aria-labelledby="properties-title" onSubmit={(e) => { e.preventDefault(); void save() }}>
         <div className="modal-heading">
-          <div><p className="eyebrow">NOTES FOR</p><h2 id="notes-title">{item.checkoff_name}</h2></div>
-          <button className="icon-button" onClick={onClose} aria-label="Close">×</button>
+          <h2 id="properties-title">Properties</h2>
+          <button type="button" className="icon-button" onClick={onClose} disabled={saving} aria-label="Close">×</button>
         </div>
+        <label className="property-name">Name
+          <input value={name} maxLength={200} required disabled={saving} onChange={(e) => setName(e.target.value)} />
+        </label>
         <div className="toolbar" aria-label="Text formatting">
-          <button onClick={() => format('bold')}><strong>B</strong></button>
-          <button onClick={() => format('italic')}><em>I</em></button>
-          <button onClick={() => format('underline')}><u>U</u></button>
-          <button onClick={() => format('insertUnorderedList')}>• List</button>
-          <button onClick={() => format('formatBlock', 'h3')}>Heading</button>
-          <button onClick={() => format('removeFormat')}>Clear style</button>
+          <button type="button" disabled={saving} onClick={() => format('bold')}><strong>B</strong></button>
+          <button type="button" disabled={saving} onClick={() => format('italic')}><em>I</em></button>
+          <button type="button" disabled={saving} onClick={() => format('underline')}><u>U</u></button>
+          <button type="button" disabled={saving} onClick={() => format('insertUnorderedList')}>• List</button>
+          <button type="button" disabled={saving} onClick={() => format('formatBlock', 'h3')}>Heading</button>
+          <button type="button" disabled={saving} onClick={() => format('removeFormat')}>Clear style</button>
         </div>
-        <div ref={editor} className="editor" contentEditable suppressContentEditableWarning onBlur={linkifyEditor} onClick={openLink} data-placeholder="Add notes, links, details, or anything useful…" />
-        <div className="modal-actions"><button className="secondary" onClick={onClose}>Cancel</button><button className="primary" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save notes'}</button></div>
-      </section>
+        <div ref={editor} className="editor" role="textbox" aria-label="Notes" aria-multiline="true" contentEditable={!saving} suppressContentEditableWarning onBlur={linkifyEditor} onClick={openLink} data-placeholder="Add notes, links, details, or anything useful…" />
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="modal-actions"><button type="button" className="secondary" onClick={onClose} disabled={saving}>Cancel</button><button className="primary" disabled={saving || !name.trim()}>{saving ? 'Saving…' : 'Save'}</button></div>
+      </form>
     </div>
   )
 }

@@ -35,9 +35,7 @@ export default function App() {
   const [items, setItems] = useState<CheckoffItem[]>([])
   const [name, setName] = useState('')
   const [filter, setFilter] = useState<Filter>('unchecked')
-  const [editingId, setEditingId] = useState<string | null>(null)
-  const [editingName, setEditingName] = useState('')
-  const [notesItem, setNotesItem] = useState<CheckoffItem | null>(null)
+  const [propertiesItem, setPropertiesItem] = useState<CheckoffItem | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [listening, setListening] = useState(false)
@@ -196,13 +194,7 @@ export default function App() {
     setItems((current) => current.map((item) => item.checkoff_id === id ? { ...item, ...changes } : item))
     const { error: updateError } = await supabase.from(CHECKOFF_TABLE).update(changes).eq('checkoff_id', id)
     if (updateError) { setError(updateError.message); await loadItems() }
-  }
-
-  async function saveName(id: string) {
-    const cleanName = editingName.trim()
-    if (!cleanName) return
-    await update(id, { checkoff_name: cleanName })
-    setEditingId(null)
+    return updateError?.message
   }
 
   async function remove(item: CheckoffItem) {
@@ -253,11 +245,7 @@ export default function App() {
               ].join(' ')}>
                 <input className="check" type="checkbox" checked={item.checkoff_check_yn} onChange={() => update(item.checkoff_id, { checkoff_check_yn: !item.checkoff_check_yn })} aria-label={`Mark ${item.checkoff_name} ${item.checkoff_check_yn ? 'unchecked' : 'checked'}`} />
                 <div className="item-main">
-                  {editingId === item.checkoff_id ? (
-                    <form className="edit-form" onSubmit={(e) => { e.preventDefault(); saveName(item.checkoff_id) }}>
-                      <input autoFocus value={editingName} maxLength={200} onChange={(e) => setEditingName(e.target.value)} onBlur={() => saveName(item.checkoff_id)} />
-                    </form>
-                  ) : <button className="item-name" onClick={() => setNotesItem(item)}>{item.checkoff_name}</button>}
+                  <button className="item-name" onClick={() => setPropertiesItem(item)}>{item.checkoff_name}</button>
                   {item.checkoff_rich_text_html && <span className="notes-dot" title="Has notes">Notes</span>}
                 </div>
                 <button className="drag-handle" disabled={moving}
@@ -295,8 +283,7 @@ export default function App() {
                   onLostPointerCapture={() => { setDragId(null); setDrop(null) }}
                 >⠿</button>
                 <div className="item-actions">
-                  <button onClick={() => setNotesItem(item)} title="Open rich-text notes" aria-label={`Notes for ${item.checkoff_name}`}>▤</button>
-                  <button onClick={() => { setEditingId(item.checkoff_id); setEditingName(item.checkoff_name) }} title="Edit name" aria-label={`Edit ${item.checkoff_name}`}>✎</button>
+                  <button onClick={() => setPropertiesItem(item)} title="Open properties" aria-label={`Properties for ${item.checkoff_name}`}>▤</button>
                   <button className="delete" onClick={() => remove(item)} title="Delete" aria-label={`Delete ${item.checkoff_name}`}>⌫</button>
                 </div>
               </li>
@@ -306,7 +293,11 @@ export default function App() {
       </section>
       <span className="sr-only" role="status">{moveStatus}</span>
       <footer><span className="sync-dot" /> Changes sync automatically across your devices <span className="version">v{version}</span></footer>
-      {notesItem && <RichTextModal item={notesItem} onClose={() => setNotesItem(null)} onSave={async (html) => { await update(notesItem.checkoff_id, { checkoff_rich_text_html: html }); setNotesItem(null) }} />}
+      {propertiesItem && <RichTextModal item={propertiesItem} onClose={() => setPropertiesItem(null)} onSave={async (changes) => {
+        const saveError = await update(propertiesItem.checkoff_id, changes)
+        if (!saveError) setPropertiesItem(null)
+        return saveError
+      }} />}
     </main>
   )
 }
