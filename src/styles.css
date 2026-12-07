@@ -110,6 +110,7 @@ footer { padding: 25px; text-align: center; color: #85918e; font-size: 13px; }
 }
 
 .drag-handle { flex: 0 0 28px; width: 28px; height: 36px; padding: 0; border: 0; border-radius: 5px; color: #87969b; background: transparent; font-size: 23px; cursor: grab; touch-action: none; user-select: none; }
+.android .drag-handle { order: -1; flex-basis: 44px; width: 44px; height: 44px; margin-inline-end: 16px; }
 .drag-handle:hover, .drag-handle:focus-visible { color: #17324d; background: #eef1ef; }
 .dragging { opacity: .5; }
 .dragging .drag-handle { cursor: grabbing; }

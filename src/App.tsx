@@ -31,6 +31,8 @@ declare global {
   }
 }
 
+const isAndroid = /Android/i.test(navigator.userAgent)
+
 export default function App() {
   const [items, setItems] = useState<CheckoffItem[]>([])
   const [name, setName] = useState('')
@@ -120,7 +122,7 @@ export default function App() {
   }
 
   function startVoiceInput() {
-    if (!/Android/i.test(navigator.userAgent)) return
+    if (!isAndroid) return
 
     if (speechRecognition.current) {
       if (Date.now() - voiceStartedAt.current <= 3000) {
@@ -215,7 +217,7 @@ export default function App() {
   }
 
   return (
-    <main className="app-shell">
+    <main className={isAndroid ? 'app-shell android' : 'app-shell'}>
       <section className="list-card">
         <div className="controls">
           <div className="filters" role="group" aria-label="Filter list">
@@ -285,7 +287,6 @@ export default function App() {
                   onLostPointerCapture={() => { setDragId(null); setDrop(null) }}
                 >⠿</button>
                 <div className="item-actions">
-                  <button onClick={() => setPropertiesItem(item)} title="Open properties" aria-label={`Properties for ${item.checkoff_name}`}>▤</button>
                   <button className="delete" onClick={() => remove(item)} title="Delete" aria-label={`Delete ${item.checkoff_name}`}>⌫</button>
                 </div>
               </li>
