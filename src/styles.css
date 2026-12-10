@@ -84,6 +84,12 @@ footer { padding: 25px; text-align: center; color: #85918e; font-size: 13px; }
 .editor:focus { border-color: #e8734a; box-shadow: inset 0 0 0 1px #e8734a; }
 .editor a { color: #1769aa; text-decoration: underline; }
 .save-status { margin: 12px 0 0; color: #667888; text-align: right; font-size: 13px; }
+.item-links { display: grid; gap: 10px; }
+.item-link { min-width: 0; margin: 0; padding: 10px 12px; border: 1px solid #dedfdb; border-radius: 10px; }
+.item-link label { display: grid; gap: 5px; margin-bottom: 10px; font-size: 14px; }
+.item-link input { width: 100%; padding: 8px 10px; border: 1px solid #dedfdb; border-radius: 8px; color: inherit; }
+.link-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.link-actions a { color: #1769aa; overflow-wrap: anywhere; }
 
 @media (max-width: 640px) {
   .app-shell { width: min(100% - 20px, 1040px); }

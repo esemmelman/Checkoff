@@ -1,9 +1,15 @@
 import DOMPurify from 'dompurify'
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import type { CheckoffItem } from '../types'
+import { ItemLinks } from './ItemLinks'
 
 type ItemChanges = Partial<Pick<CheckoffItem, 'checkoff_name' | 'checkoff_rich_text_html'>>
-type Props = { item: CheckoffItem; onClose: () => void; onSave: (id: string, changes: ItemChanges) => Promise<string | undefined> }
+type Props = {
+  item: CheckoffItem
+  onClose: () => void
+  onSave: (id: string, changes: ItemChanges) => Promise<string | undefined>
+  onSaveLinks: (id: string, previous: CheckoffItem['checkoff_links'], links: CheckoffItem['checkoff_links']) => Promise<string | undefined>
+}
 
 const URL_PATTERN = /\b(?:https?:\/\/|www\.)[^\s<>]+/gi
 const TRAILING_PUNCTUATION = /[.,!?;:)}\]]+$/
@@ -51,8 +57,10 @@ function linkify(html: string) {
   return DOMPurify.sanitize(document.body.innerHTML, { ADD_ATTR: ['target'] })
 }
 
-export function RichTextModal({ item, onClose, onSave }: Props) {
+export function RichTextModal({ item, onClose, onSave, onSaveLinks }: Props) {
   const editor = useRef<HTMLDivElement>(null)
+  const linksButton = useRef<HTMLButtonElement>(null)
+  const [showLinks, setShowLinks] = useState(false)
   const [initialHtml] = useState(() => linkify(item.checkoff_rich_text_html))
   const saved = useRef({ name: item.checkoff_name, html: initialHtml })
   const [name, setName] = useState(item.checkoff_name)
@@ -127,27 +135,40 @@ export function RichTextModal({ item, onClose, onSave }: Props) {
     window.open(anchor.href, '_blank', 'noopener,noreferrer')
   }
 
+  function closeLinks() {
+    setShowLinks(false)
+    requestAnimationFrame(() => linksButton.current?.focus())
+  }
+
   return (
-    <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && requestClose()}>
-      <section className="modal" role="dialog" aria-modal="true" aria-labelledby="properties-title" onKeyDown={(e) => { if (e.key === 'Escape') requestClose() }}>
-        <div className="modal-heading">
-          <h2 id="properties-title">Properties</h2>
-          <button type="button" className="icon-button" onClick={requestClose} aria-label="Close">×</button>
+    <div className="modal-backdrop" onClick={(e) => !showLinks && e.target === e.currentTarget && requestClose()}>
+      <section className="modal" role="dialog" aria-modal="true" aria-labelledby={showLinks ? 'links-title' : 'properties-title'} onKeyDown={(e) => { if (e.key === 'Escape' && !showLinks) requestClose() }}>
+        {showLinks && <ItemLinks
+          links={item.checkoff_links}
+          onBack={closeLinks}
+          onSave={(previous, links) => onSaveLinks(item.checkoff_id, previous, links)}
+        />}
+        <div hidden={showLinks}>
+          <div className="modal-heading">
+            <h2 id="properties-title">Properties</h2>
+            <button type="button" className="icon-button" onClick={requestClose} aria-label="Close">×</button>
+          </div>
+          <label className="property-name">Name
+            <input value={name} maxLength={200} required onChange={(e) => { setName(e.target.value); setError('') }} />
+          </label>
+          <div className="toolbar" aria-label="Text formatting">
+            <button type="button" onClick={() => format('bold')}><strong>B</strong></button>
+            <button type="button" onClick={() => format('italic')}><em>I</em></button>
+            <button type="button" onClick={() => format('underline')}><u>U</u></button>
+            <button type="button" onClick={() => format('insertUnorderedList')}>• List</button>
+            <button type="button" onClick={() => format('formatBlock', 'h3')}>Heading</button>
+            <button type="button" onClick={() => format('removeFormat')}>Clear style</button>
+            <button type="button" ref={linksButton} disabled={closing} onClick={() => setShowLinks(true)}>Links</button>
+          </div>
+          <div ref={editor} className="editor" role="textbox" aria-label="Notes" aria-multiline="true" contentEditable suppressContentEditableWarning onInput={trackNotes} onBlur={linkifyEditor} onClick={openLink} data-placeholder="Add notes, links, details, or anything useful…" />
+          {error && <p className="error" role="alert">{error}</p>}
+          <p className="save-status" role="status">{saving ? 'Saving…' : 'Changes save automatically'}</p>
         </div>
-        <label className="property-name">Name
-          <input value={name} maxLength={200} required onChange={(e) => { setName(e.target.value); setError('') }} />
-        </label>
-        <div className="toolbar" aria-label="Text formatting">
-          <button type="button" onClick={() => format('bold')}><strong>B</strong></button>
-          <button type="button" onClick={() => format('italic')}><em>I</em></button>
-          <button type="button" onClick={() => format('underline')}><u>U</u></button>
-          <button type="button" onClick={() => format('insertUnorderedList')}>• List</button>
-          <button type="button" onClick={() => format('formatBlock', 'h3')}>Heading</button>
-          <button type="button" onClick={() => format('removeFormat')}>Clear style</button>
-        </div>
-        <div ref={editor} className="editor" role="textbox" aria-label="Notes" aria-multiline="true" contentEditable suppressContentEditableWarning onInput={trackNotes} onBlur={linkifyEditor} onClick={openLink} data-placeholder="Add notes, links, details, or anything useful…" />
-        {error && <p className="error" role="alert">{error}</p>}
-        <p className="save-status" role="status">{saving ? 'Saving…' : 'Changes save automatically'}</p>
       </section>
     </div>
   )

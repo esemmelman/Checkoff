@@ -199,6 +199,18 @@ export default function App() {
     return updateError?.message
   }, [loadItems])
 
+  const saveLinks = useCallback(async (id: string, previous: CheckoffItem['checkoff_links'], links: CheckoffItem['checkoff_links']) => {
+    const { data, error } = await supabase.from(CHECKOFF_TABLE)
+      .update({ checkoff_links: links })
+      .eq('checkoff_id', id)
+      .filter('checkoff_links', 'eq', JSON.stringify(previous))
+      .select('checkoff_id')
+      .maybeSingle()
+    if (error) return error.message
+    await loadItems()
+    if (!data) return 'The item changed on another device. Reopen Links to load the latest version.'
+  }, [loadItems])
+
   const closeProperties = useCallback(() => setPropertiesItem(null), [])
 
   async function remove(item: CheckoffItem) {
@@ -296,7 +308,12 @@ export default function App() {
       </section>
       <span className="sr-only" role="status">{moveStatus}</span>
       <footer><span className="sync-dot" /> Changes sync automatically across your devices <span className="version">v{version}</span></footer>
-      {propertiesItem && <RichTextModal item={propertiesItem} onClose={closeProperties} onSave={update} />}
+      {propertiesItem && <RichTextModal
+        item={items.find((item) => item.checkoff_id === propertiesItem.checkoff_id) ?? propertiesItem}
+        onClose={closeProperties}
+        onSave={update}
+        onSaveLinks={saveLinks}
+      />}
     </main>
   )
 }
